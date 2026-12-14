@@ -38,7 +38,9 @@ CREATE TABLE IF NOT EXISTS route (
     short_name TEXT,
     long_name  TEXT,
     route_type INTEGER NOT NULL,
+        CHECK (route_type IN (0, 1, 2, 3, 4, 5, 6, 7, 11, 12)),
     color      TEXT,
+        CHECK (color IS NULL OR color ~ '^[0-9A-Fa-f]{6}$'),
     PRIMARY KEY (feed_id, route_id),
     -- feed_id composite w/ agency FK allows both route/agency in the same feed
     FOREIGN KEY (feed_id, agency_id)
@@ -152,6 +154,7 @@ CREATE TABLE IF NOT EXISTS app_user (
     email         TEXT NOT NULL UNIQUE,   
     display_name  TEXT,
     role          TEXT NOT NULL DEFAULT 'user',
+        CHECK (role IN ('user', 'planner', 'admin')),
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     password_hash TEXT NOT NULL
 );
@@ -183,8 +186,10 @@ CREATE TABLE IF NOT EXISTS delay_report (
     feed_id        INTEGER NOT NULL,
     trip_id        TEXT    NOT NULL,
     reported_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    delay_minutes  INTEGER,
-    crowding_level SMALLINT,
+    delay_minutes INTEGER
+        CHECK (delay_minutes IS NULL OR delay_minutes >= 0),
+    crowding_level SMALLINT
+        CHECK (crowding_level IS NULL OR crowding_level BETWEEN 1 AND 5),
     comment        TEXT,
     FOREIGN KEY (feed_id, trip_id)
         REFERENCES trip(feed_id, trip_id) ON DELETE CASCADE
@@ -198,16 +203,29 @@ CREATE TABLE IF NOT EXISTS service_alert (
     severity      TEXT,
     starts_at     TIMESTAMPTZ,
     ends_at       TIMESTAMPTZ,
-    stop_feed_id  INTEGER,
-    stop_id       TEXT,
-    route_feed_id INTEGER,
-    route_id      TEXT,
-    FOREIGN KEY (stop_feed_id, stop_id)
-        REFERENCES stop(feed_id, stop_id) MATCH FULL ON DELETE CASCADE,
-    FOREIGN KEY (route_feed_id, route_id)
-        REFERENCES route(feed_id, route_id) MATCH FULL ON DELETE CASCADE,
-    CHECK (stop_id IS NOT NULL OR route_id IS NOT NULL),
     CHECK (ends_at >= starts_at)
+);
+
+-- Stores the stops affected by each service alert
+CREATE TABLE IF NOT EXISTS alert_stop (
+    alert_id INTEGER NOT NULL
+    REFERENCES service_alert(alert_id) ON DELETE CASCADE,
+    feed_id INTEGER NOT NULL,
+    stop_id TEXT NOT NULL,
+    PRIMARY KEY (alert_id, feed_id, stop_id),
+    FOREIGN KEY (feed_id, stop_id)
+    REFERENCES stop(feed_id, stop_id) ON DELETE CASCADE
+);
+
+-- Stores the routes affected by each service alert
+CREATE TABLE IF NOT EXISTS alert_route (
+    alert_id INTEGER NOT NULL
+    REFERENCES service_alert(alert_id) ON DELETE CASCADE,
+    feed_id INTEGER NOT NULL,
+    route_id TEXT NOT NULL,
+    PRIMARY KEY (alert_id, feed_id, route_id),
+    FOREIGN KEY (feed_id, route_id)
+    REFERENCES route(feed_id, route_id) ON DELETE CASCADE
 );
 
 -- R: SAVES (APP_USER M:N STOP)
@@ -230,3 +248,5 @@ CREATE INDEX IF NOT EXISTS idx_trip_service     ON trip (feed_id, service_id);
 CREATE INDEX IF NOT EXISTS idx_stop_time_stop   ON stop_time (feed_id, stop_id);
 CREATE INDEX IF NOT EXISTS idx_commute_user     ON commute (user_id);
 CREATE INDEX IF NOT EXISTS idx_delay_report_trip ON delay_report (feed_id, trip_id);
+CREATE INDEX IF NOT EXISTS idx_alert_stop_target ON alert_stop(feed_id, stop_id);
+CREATE INDEX IF NOT EXISTS idx_alert_route_target ON alert_route(feed_id, route_id);
