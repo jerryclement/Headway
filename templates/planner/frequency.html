@@ -1,0 +1,73 @@
+{% extends "scenario.html" %}
+{% from "_macros.html" import icon, disc, route, issue, empty %}
+
+{% block lead %}Trips starting in each hour on each route, both directions together, on the calendars that run on {{ day|day }}.{% endblock %}
+
+{% block screen %}
+<form class="form form--row" method="get" action="{{ url_for('planner_frequency') }}">
+  <div class="field field--short">
+    <label for="date">Date</label>
+    <input id="date" name="date" type="date" value="{{ day.isoformat() }}">
+  </div>
+  {% if routes and routes.rows %}
+    <div class="field">
+      <label for="route">Route</label>
+      <select id="route" name="route">
+        <option value="">All routes</option>
+        {% for agency, items in routes.rows|groupby('agency') %}
+          <optgroup label="{{ agency }}">
+            {% for r in items %}
+              <option value="{{ r.route_id }}"{% if picked and r.route_id == picked.route_id %} selected{% endif %}>{{ r.short_name or r.route_id }}{% if r.long_name %}, {{ r.long_name }}{% endif %}</option>
+            {% endfor %}
+          </optgroup>
+        {% endfor %}
+      </select>
+    </div>
+  {% endif %}
+  <button class="btn btn--quiet" type="submit">Count</button>
+</form>
+
+{{ issue(found) }}
+{% if grid %}
+  <div class="legend" aria-label="Trips per hour">
+    <span class="legend__title">Trips per hour</span>
+    {% for top, label in steps %}
+      <span class="legend__item"><span class="swatch heat-{{ loop.index }}"></span>{{ label }}</span>
+    {% endfor %}
+  </div>
+
+  <div class="scroll">
+    <table class="heat">
+      <caption class="sr">Trips per hour by route on {{ day|day }}. Columns are hours of the day.</caption>
+      <thead>
+        <tr>
+          <th scope="col">Route</th>
+          {% for h in grid.hours %}<th scope="col" class="heat__hour"><abbr title="{{ h|hour_long }}">{{ h|hour_label }}</abbr></th>{% endfor %}
+          <th scope="col" class="num">All day</th>
+        </tr>
+      </thead>
+      {% for agency, items in grid.agencies.items() %}
+        <tbody>
+          <tr class="grouprow"><th colspan="{{ grid.hours|length + 2 }}" scope="colgroup">{{ agency }}</th></tr>
+          {% for r in items %}
+            <tr>
+              <th scope="row">{{ route(r.route) }}</th>
+              {% for c in r.cells %}
+                <td class="heat__cell heat-{{ c.step }}"{% if c.trips %} data-tip="Route {{ r.route }}, {{ c.hour|hour_long }} hour: {{ plural(c.trips, 'trip') }}"{% endif %}>{{ c.trips or '' }}</td>
+              {% endfor %}
+              <td class="num">{{ r.total|num }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      {% endfor %}
+    </table>
+  </div>
+
+  <div class="callout">
+    {{ disc('grid', 'sky') }}
+    <div><p><strong>{{ plural(grid.trips, 'trip') }} on {{ plural(grid.routes, 'route') }}.</strong> The busiest hour is route {{ grid.busiest.route }} at {{ grid.busiest.hour|hour_long }}, with {{ plural(grid.busiest.trips, 'trip') }}. An empty cell means no trip starts in that hour.</p></div>
+  </div>
+{% elif found.ok %}
+  {{ empty("No trips run on " ~ (day|day) ~ ".", "Pick a date inside a loaded schedule's valid dates.", 'grid') }}
+{% endif %}
+{% endblock %}

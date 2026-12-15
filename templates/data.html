@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, disc, issue %}
+{% block title %}Data · Headway{% endblock %}
+
+{% macro table_rows(tables) %}
+  {% for name, what in tables %}
+    {% set c = counts[name] %}
+    <tr>
+      <th scope="row"><code>{{ name }}</code></th>
+      <td>{{ what }}</td>
+      <td class="num">
+        {% if c.ok and c.first %}{{ c.first.n|num }}
+        {% elif c.missing %}<span class="muted">not saved</span>
+        {% else %}<span class="bad" data-tip="{{ c.error }}" tabindex="0">not found</span>{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+{% endmacro %}
+
+{% block main %}
+<div class="wrap">
+  <header class="head">
+    <h1>Data</h1>
+    <p class="lead">What the database holds, where the screens read it from, and the SQL they run.</p>
+  </header>
+
+  <section class="block" aria-labelledby="source-h">
+    <h2 id="source-h">Where the screens get their rows</h2>
+    <div class="callout">
+      {% if mode == 'db' %}
+        {{ disc('signal', 'teal') }}
+        <div>
+          <p><strong>Live database.</strong> Each screen runs its statement from <code>queries.sql</code> against PostgreSQL when the page loads.</p>
+          <p class="muted">Set by <code>POSTGRES_URL</code>. To show saved results instead, set <code>HEADWAY_DATA</code> to <code>snapshot</code> or <code>sample</code>.</p>
+        </div>
+      {% elif mode == 'snapshot' %}
+        {{ disc('archive', 'sky') }}
+        <div>
+          <p><strong>Saved results.</strong> <code>tools/snapshot.py</code> ran every screen against the database{% if recording.recorded_at %} on {{ recording.recorded_at|moment }}{% endif %} and saved what came back. Nothing here reaches the database now.</p>
+          <p class="muted">{{ plural(recording.calls or 0, 'result') }} from {{ plural(recording.pages or 0, 'page') }}{% if recording.accounts %}, for {{ recording.accounts|join(', ') }}{% endif %}.</p>
+        </div>
+      {% else %}
+        {{ disc('archive', 'amber') }}
+        <div>
+          <p><strong>Saved copy of the seed data.</strong> No database is connected. The results were saved from a database built with <code>database/schema.sql</code>, <code>seed_GTFS.sql</code> and <code>seeds.sql</code>{% if recording.recorded_at %} on {{ recording.recorded_at|moment }}{% endif %}.</p>
+          <p class="muted">Put <code>POSTGRES_URL</code> in <code>.env.local</code> to read the team database instead.</p>
+        </div>
+      {% endif %}
+    </div>
+    {% if stale %}
+      <div class="callout callout--warn" role="note">
+        {{ disc('warning', 'amber') }}
+        <div>
+          <p><strong>The SQL has changed since these results were saved.</strong> {{ plural(stale|length, 'statement differs', 'statements differ') }}: {% for name in stale %}<code>{{ name }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. Screens that use {{ 'it' if stale|length == 1 else 'them' }} show rows from the earlier text.</p>
+          <p class="muted">Run <code>python tools/snapshot.py{% if mode == 'sample' %} --out sample{% endif %}</code> against the database to save the results again.</p>
+        </div>
+      </div>
+    {% endif %}
+    {% if on_vercel and not secret_set %}
+      <div class="callout callout--warn">
+        {{ disc('warning', 'amber') }}
+        <div><p><strong><code>SECRET_KEY</code> isn't set.</strong> Sign-ins still work, but add one in the Vercel project's environment variables before sharing the link.</p></div>
+      </div>
+    {% endif %}
+
+    {{ issue(functions) }}
+    {% if lacking %}
+      <div class="callout callout--bad" role="alert">
+        {{ disc('severe', 'coral') }}
+        <div>
+          <p><strong>The database is missing {% for name in lacking %}<code>{{ name }}()</code>{% if not loop.last %} and {% endif %}{% endfor %}.</strong>
+            {% if blocked %}{{ blocked|join(', ') }} and some of the pickers show the PostgreSQL error until {{ 'it exists' if lacking|length == 1 else 'they exist' }}.{% endif %}</p>
+          <p class="muted">Both are defined at the top of <code>queries.sql</code>. Run <code>python tools/check_queries.py --install-functions</code> once to create them.</p>
+        </div>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="block" id="clock" aria-labelledby="clock-h">
+    <h2 id="clock-h">Clock</h2>
+    {% if mode != 'db' %}
+      <p>The clock is fixed at <strong>{{ clock.now()|moment }}</strong>, the moment the saved results describe.</p>
+    {% else %}
+      <p>Screens that ask what runs today use <strong>{{ clock.now()|moment }}</strong>{% if not clock.fixed %}, the current Pacific time{% endif %}.
+        {% if clock.fixed_by == 'environment' %}That time comes from <code>HEADWAY_NOW</code>.{% endif %}</p>
+      <form class="form form--row" method="post" action="{{ url_for('set_clock') }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <div class="field">
+          <label for="at">Read schedules as of</label>
+          <input id="at" name="at" type="datetime-local" value="{{ clock.now().strftime('%Y-%m-%dT%H:%M') }}" required>
+        </div>
+        <button class="btn" type="submit">Set the clock</button>
+        {% if clock.fixed_by == 'session' %}<button class="btn btn--quiet" type="submit" name="reset" value="1" formnovalidate>Use the current time</button>{% endif %}
+      </form>
+      <p class="muted">Setting it changes this browser only. A morning time shows the screens with the whole day's trips still ahead. Alerts always use the database's own clock.</p>
+    {% endif %}
+
+    {% for c in coverage if not c.current %}
+      <div class="callout callout--warn">
+        {{ disc('warning', 'amber') }}
+        <div>
+          <p><strong>No {{ c.publisher }} schedule covers {{ clock.today|day }}.</strong>
+            {% if c.earlier %}The last one ended {{ c.earlier.valid_end_date|day }}.{% endif %}
+            {% if c.later %}The next one starts {{ c.later.valid_start_date|day }}.{% endif %}
+            Its routes drop out of the screens until the clock is inside a version's dates.</p>
+        </div>
+      </div>
+    {% endfor %}
+  </section>
+
+  <section class="block" aria-labelledby="feeds-h">
+    <h2 id="feeds-h">Schedule versions</h2>
+    {{ issue(feeds) }}
+    {% if feeds.ok and feeds.rows %}
+      <div class="scroll">
+        <table class="table">
+          <caption class="sr">Feeds in the database</caption>
+          <thead><tr><th scope="col" class="num">Feed ID</th><th scope="col">Publisher</th><th scope="col">Version</th><th scope="col">Valid</th><th scope="col">Status on {{ clock.today|day }}</th></tr></thead>
+          <tbody>
+            {% for f in feeds %}
+              <tr>
+                <td class="num">{{ f.feed_id }}</td>
+                <th scope="row">{{ f.publisher or 'No publisher' }}</th>
+                <td class="muted">{{ f.version or 'No version' }}</td>
+                <td>{{ f.valid_start_date|day_year }} to {{ f.valid_end_date|day_year }}</td>
+                <td>
+                  {% if f.valid_start_date and f.valid_start_date > clock.today.isoformat() %}<span class="state">Starts {{ f.valid_start_date|day }}</span>
+                  {% elif f.valid_end_date and f.valid_end_date < clock.today.isoformat() %}<span class="state">Ended {{ f.valid_end_date|day }}</span>
+                  {% else %}<span class="state state--on">In effect</span>{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% elif feeds.ok %}
+      <p>No schedule is loaded yet. Run <code>database/seed_GTFS.sql</code>, then <code>database/seeds.sql</code>.</p>
+    {% endif %}
+  </section>
+
+  <section class="block" aria-labelledby="tables-h">
+    <h2 id="tables-h">Tables</h2>
+    <p class="lead">{{ total|num }} rows in 16 tables.</p>
+    <div class="twocol">
+      <div>
+        <h3 class="label">Schedule data</h3>
+        <table class="table">
+          <thead><tr><th scope="col">Table</th><th scope="col">One row is</th><th scope="col" class="num">Rows</th></tr></thead>
+          <tbody>{{ table_rows(schedule_tables) }}</tbody>
+        </table>
+      </div>
+      <div>
+        <h3 class="label">Rider data</h3>
+        <table class="table">
+          <thead><tr><th scope="col">Table</th><th scope="col">One row is</th><th scope="col" class="num">Rows</th></tr></thead>
+          <tbody>{{ table_rows(rider_tables) }}</tbody>
+        </table>
+      </div>
+    </div>
+    <div class="twocol after">
+      <div>
+        <h3 class="label">Routes by agency</h3>
+        {{ issue(agencies) }}
+        {% if agencies.ok and agencies.rows %}
+          <table class="table">
+            <thead><tr><th scope="col">Agency</th><th scope="col">Version</th><th scope="col" class="num">Routes</th></tr></thead>
+            <tbody>{% for a in agencies %}<tr><th scope="row">{{ a.agency }}</th><td class="muted">{{ a.version or 'No version' }}</td><td class="num">{{ a.routes|num }}</td></tr>{% endfor %}</tbody>
+          </table>
+        {% endif %}
+      </div>
+      <div>
+        <h3 class="label">Accounts by role</h3>
+        {{ issue(roles) }}
+        {% if roles.ok and roles.rows %}
+          <table class="table">
+            <thead><tr><th scope="col">Role</th><th scope="col">Menu</th><th scope="col" class="num">Accounts</th></tr></thead>
+            <tbody>{% for r in roles %}<tr><th scope="row"><code>{{ r.role }}</code></th><td>{{ {'user': 'Rider', 'planner': 'Planner', 'admin': 'Both'}.get(r.role, '') }}</td><td class="num">{{ r.accounts|num }}</td></tr>{% endfor %}</tbody>
+          </table>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="sql-h">
+    <h2 id="sql-h">The statements in queries.sql</h2>
+    <p class="lead">{{ plural(statements|length, 'statement') }}. Each scenario screen runs one by name, as written, and shows it under its results.</p>
+    <div class="scroll">
+      <table class="table">
+        <caption class="sr">Statements in queries.sql and the screens that run them</caption>
+        <thead><tr><th scope="col">Name</th><th scope="col">What it does</th><th scope="col">Kind</th><th scope="col">Screen</th></tr></thead>
+        <tbody>
+          {% for s in statements %}
+            <tr>
+              <th scope="row"><code>{{ s.query.name }}</code></th>
+              <td class="wrapcell">{{ s.query.purpose }}</td>
+              <td class="nowrap">{{ {'read': 'Read', 'write': 'Write', 'setup': 'Function'}[s.query.kind] }}</td>
+              <td class="nowrap">{% if s.used_by %}<span class="state state--on">{{ s.used_by }}</span>{% elif s.lookup %}{{ s.lookup }}{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted">A statement with no screen listed isn't wired to one yet.</p>
+  </section>
+</div>
+{% endblock %}

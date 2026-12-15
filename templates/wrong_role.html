@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, disc %}
+{% block title %}Different account needed · Headway{% endblock %}
+
+{% block main %}
+<div class="wrap wrap--narrow">
+  <header class="head">
+    <h1>This menu needs a {{ group }} account</h1>
+    <p class="lead">You're signed in as {{ me.name }}, {{ {'user': 'a rider', 'planner': 'a planner'}.get(me.role, 'an admin') }}.
+      {% if group == 'planner' %}The planner screens are for planner accounts.{% else %}The rider screens read a rider's saved stops and commutes.{% endif %}</p>
+  </header>
+  <p class="actions">
+    <a class="btn" href="{{ url_for('sign_in', next=request.path, **{'as': group}) }}">Sign in as a {{ group }}</a>
+    <a class="btn btn--quiet" href="{{ url_for('planner_menu' if me.role == 'planner' else 'rider_menu') }}">Back to your menu</a>
+  </p>
+</div>
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends "scenario.html" %}
+{% from "_macros.html" import icon, disc, route, issue, empty, feed_label %}
+
+{% block lead %}How many stops each agency serves on weekdays and never on a Saturday or Sunday.{% endblock %}
+
+{% block screen %}
+{{ issue(feeds) }}
+{% if feeds.rows|length > 1 %}
+  <nav class="pills" aria-label="Schedule versions">
+    {% for f in feeds %}
+      <a href="{{ url_for('planner_gaps', feed=f.feed_id) }}"{% if feed and f.feed_id == feed.feed_id %} aria-current="true"{% endif %}>{{ feed_label(f, feeds) }}</a>
+    {% endfor %}
+  </nav>
+{% endif %}
+
+{% if found %}{{ issue(found) }}{% endif %}
+{% if found and found.ok and found.rows %}
+  {% if total == 0 %}
+    <div class="callout">
+      {{ disc('ok', 'teal') }}
+      <div>
+        <p><strong>No weekend gaps in this schedule.</strong> Every stop an agency serves on weekdays also gets a Saturday or Sunday trip from it.</p>
+      </div>
+    </div>
+  {% endif %}
+  <div class="scroll">
+    <table class="table">
+      <caption class="sr">Weekday-only stops by agency</caption>
+      <thead><tr><th scope="col">Agency</th><th scope="col" class="barhead">Stops with weekday service only</th></tr></thead>
+      <tbody>
+        {% for a in found %}
+          <tr>
+            <th scope="row">{{ a.agency }}</th>
+            <td class="barcell" data-tip="{{ a.agency }}: {{ plural(a.weekday_only_stops, 'weekday-only stop') }}">
+              <span class="bar" style="--v: {{ a.bar / 100 if a.weekday_only_stops else 0 }}"></span><span class="bar__val">{{ a.weekday_only_stops|num }}</span>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">A stop two agencies serve is counted for each of them separately.</p>
+{% elif found and found.ok %}
+  {{ empty("This schedule version lists no agencies.", None, 'calendar') }}
+{% elif feeds.ok and not feeds.rows %}
+  {{ empty("No schedule is loaded.", "Run database/seed_GTFS.sql to load one.", 'calendar') }}
+{% endif %}
+{% endblock %}

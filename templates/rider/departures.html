@@ -1,0 +1,48 @@
+{% extends "scenario.html" %}
+{% from "_macros.html" import icon, disc, route, issue, empty %}
+
+{% block lead %}The next three departures from each stop you saved, after {{ clock.now_s|clock }} on {{ clock.today|day }}.{% endblock %}
+
+{% block screen %}
+{{ issue(saved) }}
+{{ issue(found) }}
+
+{% if saved.ok and not saved.rows %}
+  {{ empty("This account hasn't saved any stops.", "Sign in as a rider who has, or add rows to saved_stop.") }}
+{% endif %}
+
+{% if found.ok and cards %}
+<div class="stopcards">
+  {% for card in cards %}
+    <section class="stopcard" aria-labelledby="stop-{{ loop.index }}">
+      <header class="stopcard__head">
+        <span class="stopcard__dot" aria-hidden="true"></span>
+        <div>
+          <h2 id="stop-{{ loop.index }}">{{ card.label }}</h2>
+          {% if card.stop and card.stop.name != card.label %}<p class="muted">{{ card.stop.name }}</p>{% endif %}
+        </div>
+      </header>
+      {% if card.departures %}
+        <ol class="deps">
+          {% for d in card.departures %}
+            <li class="dep">
+              <div class="dep__what">
+                {{ route(d.route) }}
+                <span class="dep__to">to {{ d.headsign or 'the end of the line' }}</span>
+              </div>
+              <div class="dep__when">
+                <span class="dep__time">{{ d.departs|hhmm }}</span>
+                {% if d.wait_s is not none %}<span class="dep__wait">{% if d.wait_s < 60 %}now{% else %}in {{ d.wait_s|wait }}{% endif %}</span>{% endif %}
+              </div>
+            </li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <p class="stopcard__none">No more departures today.</p>
+      {% endif %}
+    </section>
+  {% endfor %}
+</div>
+<p class="after">Was one of these late? <a href="{{ url_for('rider_delays') }}">Report a delay</a>.</p>
+{% endif %}
+{% endblock %}

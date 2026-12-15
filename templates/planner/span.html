@@ -1,0 +1,64 @@
+{% extends "scenario.html" %}
+{% from "_macros.html" import icon, disc, route, issue, empty, feed_label %}
+
+{% block lead %}When the first and the last trip of the day start on each route, for weekdays, Saturdays and Sundays.{% endblock %}
+
+{% block screen %}
+{{ issue(feeds) }}
+{% if feeds.rows|length > 1 %}
+  <nav class="pills" aria-label="Schedule versions">
+    {% for f in feeds %}
+      <a href="{{ url_for('planner_span', feed=f.feed_id) }}"{% if feed and f.feed_id == feed.feed_id %} aria-current="true"{% endif %}>{{ feed_label(f, feeds) }}</a>
+    {% endfor %}
+  </nav>
+{% endif %}
+
+{% if found %}{{ issue(found) }}{% endif %}
+{% if chart %}
+  <div class="legend" aria-label="Day types">
+    <span class="legend__item"><span class="swatch swatch--weekday"></span>Weekday</span>
+    <span class="legend__item"><span class="swatch swatch--saturday"></span>Saturday</span>
+    <span class="legend__item"><span class="swatch swatch--sunday"></span>Sunday</span>
+  </div>
+
+  <div class="scroll">
+    <table class="span" style="--ticks: {{ chart.grid }}">
+      <caption class="sr">Service span by route and day type</caption>
+      <thead>
+        <tr>
+          <th scope="col">Route</th><th scope="col">Days</th><th scope="col">First trip</th><th scope="col">Last trip</th>
+          <th scope="col" class="span__axis" aria-label="Time of day">
+            <div class="span__lane">{% for t in chart.ticks %}<span style="left: {{ t.left }}%">{{ t.hour|hour_label }}</span>{% endfor %}</div>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in chart.routes %}
+          {% for d in r.days %}
+            <tr class="{% if loop.first %}span__top{% endif %}{% if loop.last %} span__end{% endif %}">
+              {% if loop.first %}<th scope="rowgroup" rowspan="3">{{ route(r.route) }}</th>{% endif %}
+              <td>{{ d.day_type }}</td>
+              {% if d.row %}
+                <td>{{ d.row.first_trip|hhmm }}</td>
+                <td>{{ d.row.last_trip|hhmm }}</td>
+                <td class="span__track">
+                  <div class="span__lane"><span class="span__bar span__bar--{{ d.day_type|lower }}" style="left: {{ d.row.left }}%; width: {{ d.row.width }}%"
+                        data-tip="Route {{ r.route }}, {{ d.day_type|lower }}: {% if d.row.one_trip %}one trip at {{ d.row.first_trip|hhmm }}{% else %}{{ d.row.first_trip|hhmm }} to {{ d.row.last_trip|hhmm }}{% endif %}"></span></div>
+                </td>
+              {% else %}
+                <td colspan="2" class="muted">No service</td>
+                <td class="span__track"><div class="span__lane"></div></td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">Each bar runs from the start of the first trip to the start of the last. A dot means one trip that day.</p>
+{% elif found and found.ok %}
+  {{ empty("This schedule version has no trips.", None, 'span') }}
+{% elif feeds.ok and not feeds.rows %}
+  {{ empty("No schedule is loaded.", "Run database/seed_GTFS.sql to load one.", 'span') }}
+{% endif %}
+{% endblock %}

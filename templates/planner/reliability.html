@@ -1,0 +1,56 @@
+{% extends "scenario.html" %}
+{% from "_macros.html" import icon, disc, route, issue, empty %}
+
+{% block lead %}Routes ranked by the average delay riders reported on trips that start between {{ start|hhmm }} and {{ end|hhmm }}. A route needs at least {{ plural(min_reports, 'report') }} to be ranked.{% endblock %}
+
+{% block screen %}
+<nav class="pills" aria-label="Peak windows">
+  {% for name, w_start, w_end in windows %}
+    <a href="{{ url_for('planner_reliability', **{'from': w_start, 'to': w_end, 'min': min_reports if min_reports != 10 else None}) }}"{% if w_start == start and w_end == end %} aria-current="true"{% endif %}>{{ name }}, {{ w_start|hhmm }} to {{ w_end|hhmm }}</a>
+  {% endfor %}
+</nav>
+<form class="form form--row" method="get" action="{{ url_for('planner_reliability') }}">
+  <div class="field field--short">
+    <label for="from">Trips starting from</label>
+    <input id="from" name="from" type="time" value="{{ start }}">
+  </div>
+  <div class="field field--short">
+    <label for="to">Until</label>
+    <input id="to" name="to" type="time" value="{{ end }}">
+  </div>
+  <div class="field field--short">
+    <label for="min">Reports, at least</label>
+    <input id="min" name="min" type="number" inputmode="numeric" min="1" max="1000" value="{{ min_reports }}">
+  </div>
+  <button class="btn btn--quiet" type="submit">Rank</button>
+</form>
+
+{{ issue(found) }}
+{% if found.ok and found.rows %}
+  {% set publishers = found.rows|map(attribute='publisher')|unique|list %}
+  <div class="scroll">
+    <table class="table">
+      <caption class="sr">Routes by average reported delay, highest first</caption>
+      <thead>
+        <tr><th scope="col" class="num">Rank</th><th scope="col">Route</th>{% if publishers|length > 1 %}<th scope="col">Schedule from</th>{% endif %}<th scope="col" class="num">Reports</th><th scope="col" class="barhead">Average reported delay</th></tr>
+      </thead>
+      <tbody>
+        {% for r in found %}
+          <tr>
+            <td class="num">{{ loop.index }}</td>
+            <th scope="row">{{ route(r.route) }}</th>
+            {% if publishers|length > 1 %}<td>{{ r.publisher }}</td>{% endif %}
+            <td class="num">{{ r.reports|num }}</td>
+            <td class="barcell" data-tip="Route {{ r.route }}: {{ r.avg_delay|num }} min on average over {{ plural(r.reports, 'report') }}">
+              <span class="bar" style="--v: {{ r.bar / 100 }}"></span><span class="bar__val">{{ '%.1f'|format(r.avg_delay) }} min</span>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">The delay reports in the seed data are generated. They show that the query works, and they say nothing about how reliable a real service is.</p>
+{% elif found.ok %}
+  {{ empty("No route has that many reports on trips starting in this window.", "Widen the window or lower the number of reports.", 'gauge') }}
+{% endif %}
+{% endblock %}

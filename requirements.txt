@@ -3,3 +3,5 @@
 Flask
 psycopg[binary]
 python-dotenv
+# Time zone data for the app's Pacific clock. Windows doesn't come with it.
+tzdata

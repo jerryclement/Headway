@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, disc, issue, line with context %}
+{% block body_class %}on-home{% endblock %}
+
+{% block main %}
+<section class="hero">
+  <div class="hero__in">
+    <div class="hero__text">
+      <p class="hero__kicker">CSS 475 Database Systems · Team 2</p>
+      <h1>Headway</h1>
+      <p class="hero__sub">A multi-agency transit database for riders and planners</p>
+      <div class="hero__go">
+        {% if me %}
+          {% if can('rider') %}<a class="btn btn--amber" href="{{ url_for('rider_menu') }}">Open the rider menu</a>{% endif %}
+          {% if can('planner') %}<a class="btn {{ 'btn--ghost' if can('rider') else 'btn--amber' }}" href="{{ url_for('planner_menu') }}">Open the planner menu</a>{% endif %}
+        {% else %}
+          <a class="btn btn--amber" href="{{ url_for('sign_in', **{'as': 'rider'}) }}">Sign in as a rider</a>
+          <a class="btn btn--ghost" href="{{ url_for('sign_in', **{'as': 'planner'}) }}">Sign in as a planner</a>
+        {% endif %}
+      </div>
+    </div>
+
+    {# The route map from the deck's title slide: three lines meeting at one transfer hub. #}
+    <svg class="hero__map" viewBox="0 0 565 610" aria-hidden="true">
+      <g class="hero__lines" fill="none" stroke-width="12.5" stroke-linecap="round">
+        <path pathLength="1" stroke="#1B998B" d="M35 305H530"/>
+        <path pathLength="1" stroke="#F2B134" d="M280 35V575"/>
+        <path pathLength="1" stroke="#E4572E" d="M70 95L490 515"/>
+      </g>
+      <g class="hero__dots">
+        <g fill="#fff">
+          <circle cx="135" cy="305" r="12"/><circle cx="205" cy="305" r="12"/>
+          <circle cx="360" cy="305" r="12"/><circle cx="445" cy="305" r="12"/>
+          <circle cx="280" cy="115" r="12"/><circle cx="280" cy="210" r="12"/>
+          <circle cx="280" cy="400" r="12"/><circle cx="280" cy="495" r="12"/>
+          <circle cx="140" cy="165" r="12"/><circle cx="415" cy="440" r="12"/>
+        </g>
+        <g fill="#fff" stroke-width="5">
+          <circle cx="35" cy="305" r="19" stroke="#1B998B"/><circle cx="530" cy="305" r="19" stroke="#1B998B"/>
+          <circle cx="280" cy="35" r="19" stroke="#F2B134"/><circle cx="280" cy="575" r="19" stroke="#F2B134"/>
+          <circle cx="70" cy="95" r="19" stroke="#E4572E"/><circle cx="490" cy="515" r="19" stroke="#E4572E"/>
+        </g>
+        <circle cx="280" cy="305" r="36" fill="#fff" stroke="#13213C" stroke-width="6"/>
+        <circle cx="280" cy="305" r="13" fill="#13213C"/>
+      </g>
+    </svg>
+  </div>
+</section>
+
+<div class="wrap">
+  <section class="block" aria-labelledby="menus-h">
+    <h2 id="menus-h">Two menus on one database</h2>
+    <p class="lead">Each stop on a line is one screen, and each screen runs one query from our queries.sql. The IDs match the scenarios in our proposal.</p>
+
+    <div class="map">
+      <div class="map__hub">
+        <svg class="map__links" viewBox="0 0 110 254" aria-hidden="true">
+          <path d="M38 127L78 87H112" fill="none" stroke="#1B998B" stroke-width="6" stroke-linejoin="round"/>
+          <path d="M38 127L78 167H112" fill="none" stroke="#3E6FB0" stroke-width="6" stroke-linejoin="round"/>
+          <circle cx="38" cy="127" r="22" fill="#fff" stroke="#13213C" stroke-width="6"/>
+          <circle cx="38" cy="127" r="8" fill="#13213C"/>
+        </svg>
+        <span class="map__hubdot" aria-hidden="true"></span>
+        <a class="map__db" href="{{ url_for('data_page') }}">
+          <span class="map__db-name">Headway database</span>
+          <span class="map__db-note">PostgreSQL, 16 tables</span>
+        </a>
+      </div>
+      <div class="map__lines">
+        <div class="map__line map__line--rider">
+          <a class="map__tag" href="{{ url_for('rider_menu') }}">Rider</a>
+          {{ line('rider', groups.rider, big=True) }}
+        </div>
+        <div class="map__line map__line--planner">
+          <a class="map__tag" href="{{ url_for('planner_menu') }}">Planner</a>
+          {{ line('planner', groups.planner, big=True) }}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="loaded-h">
+    <h2 id="loaded-h">What is loaded</h2>
+    {{ issue(feeds) }}
+    {% if feeds.ok and feeds.rows %}
+      <p class="lead">{{ plural(feeds.rows|length, 'schedule version') }}{% if agencies.ok and agencies.rows %} from {{ plural(agencies.rows|map(attribute='agency')|unique|list|length, 'agency', 'agencies') }}{% endif %}. Every schedule row is filed under the feed it came from, so two versions of a schedule can sit side by side.</p>
+      <ul class="tiles">
+        {% for table, label in [('route', 'Routes'), ('stop', 'Stops'), ('trip', 'Trips'), ('stop_time', 'Stop times')] %}
+          {% set c = counts[table] %}
+          <li class="tile"><span class="tile__label">{{ label }}</span><span class="tile__value">{% if c.ok and c.first %}{{ c.first.n|compact }}{% else %}<small>Not counted</small>{% endif %}</span></li>
+        {% endfor %}
+      </ul>
+      <div class="scroll">
+        <table class="table">
+          <caption class="sr">Schedule versions in the database</caption>
+          <thead><tr><th scope="col">Schedule</th><th scope="col">Version</th><th scope="col">Valid</th><th scope="col">Status on {{ clock.today|day }}</th></tr></thead>
+          <tbody>
+            {% for c in coverage %}{% for f in c.feeds %}
+              <tr>
+                <th scope="row">{{ f.publisher or 'No publisher' }}</th>
+                <td class="muted">{{ f.version or 'No version' }}</td>
+                <td>{{ f.valid_start_date|day_year }} to {{ f.valid_end_date|day_year }}</td>
+                <td>
+                  {% if c.current and c.current.feed_id == f.feed_id %}<span class="state state--on">In effect</span>
+                  {% elif f.valid_start_date and f.valid_start_date > clock.today.isoformat() %}<span class="state">Starts {{ f.valid_start_date|day }}</span>
+                  {% elif f.valid_end_date and f.valid_end_date < clock.today.isoformat() %}<span class="state">Ended {{ f.valid_end_date|day }}</span>
+                  {% else %}<span class="state">An older load</span>{% endif %}
+                </td>
+              </tr>
+            {% endfor %}{% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {{ issue(agencies) }}
+      {% if agencies.ok and agencies.rows %}
+        <div class="scroll after">
+          <table class="table">
+            <caption class="sr">Routes by agency</caption>
+            <thead><tr><th scope="col">Agency</th><th scope="col">Version</th><th scope="col" class="num">Routes</th></tr></thead>
+            <tbody>
+              {% for a in agencies %}
+                <tr><th scope="row">{{ a.agency }}</th><td class="muted">{{ a.version or 'No version' }}</td><td class="num">{{ a.routes|num }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+      <p class="muted"><a href="{{ url_for('data_page') }}">Row counts for all 16 tables are on the data page.</a></p>
+    {% elif feeds.ok %}
+      <p class="lead">No schedule is loaded yet. Run database/seed_GTFS.sql, then reload this page.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

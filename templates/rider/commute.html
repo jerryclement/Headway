@@ -1,0 +1,69 @@
+{% extends "scenario.html" %}
+{% from "_macros.html" import icon, disc, route, issue, empty %}
+
+{% block lead %}Trips that reach your origin, then your destination, inside your time window on {{ clock.today|day }}.{% endblock %}
+
+{% block screen %}
+{{ issue(commutes) }}
+{% if commutes.ok and not commutes.rows %}
+  {{ empty("This account has no commutes.", "Sign in as a rider who has one, or add a row to commute.") }}
+{% endif %}
+
+{% if chosen %}
+  {% if commutes.rows|length > 1 %}
+    <nav class="pills" aria-label="Your commutes">
+      {% for c in commutes %}
+        <a href="{{ url_for('rider_commute', commute=c.commute_id) }}"{% if c.commute_id == chosen.commute_id %} aria-current="true"{% endif %}>{{ c.label or (c.from_stop ~ ' to ' ~ c.to_stop) }}</a>
+      {% endfor %}
+    </nav>
+  {% endif %}
+
+  {% if chosen.label %}<p class="context"><strong>{{ chosen.label }}</strong></p>{% endif %}
+  <div class="journey">
+    <div class="journey__end">
+      <span class="journey__dot" aria-hidden="true"></span>
+      <span class="label">From</span>
+      <strong>{{ chosen.from_stop }}</strong>
+    </div>
+    <div class="journey__mid">
+      <span>Leave between {{ chosen.earliest_departure|time_of_day or 'the first trip' }} and {{ chosen.latest_departure|time_of_day or 'the last trip' }}</span>
+    </div>
+    <div class="journey__end journey__end--to">
+      <span class="journey__dot" aria-hidden="true"></span>
+      <span class="label">To</span>
+      <strong>{{ chosen.to_stop }}</strong>
+    </div>
+  </div>
+
+  {{ issue(found) }}
+  {% if found.ok and found.rows %}
+    <div class="scroll">
+      <table class="table">
+        <caption class="sr">Trips for this commute, earliest first</caption>
+        <thead>
+          <tr><th scope="col">Leaves</th><th scope="col">Arrives</th><th scope="col" class="num">Ride</th><th scope="col">Route</th><th scope="col">Toward</th><th scope="col">Trip</th><th scope="col"><span class="sr">Status</span></th><th scope="col"><span class="sr">Report</span></th></tr>
+        </thead>
+        <tbody>
+          {% for t in found %}
+            <tr class="{% if t.status == 'left' %}is-gone{% elif t.status == 'next' %}is-next{% endif %}">
+              <th scope="row">{{ t.departs|hhmm }}</th>
+              <td>{{ t.arrives|hhmm }}</td>
+              <td class="num">{% if t.ride_min is not none %}{{ t.ride_min }} min{% endif %}</td>
+              <td>{{ route(t.route) }}</td>
+              <td>{{ t.headsign }}</td>
+              <td><code>{{ t.trip_id }}</code></td>
+              <td>
+                {% if t.status == 'next' %}<span class="state state--on">Next, in {{ t.wait_s|wait }}</span>
+                {% elif t.status == 'left' %}<span class="muted">Left</span>{% endif %}
+              </td>
+              <td><a href="{{ url_for('rider_delays', trip=t.trip_id) }}">Report a delay<span class="sr"> on the {{ t.departs|hhmm }} trip</span></a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% elif found.ok %}
+    {{ empty("No trip serves both stops in that window today.", "The query looks for one trip that reaches the origin before the destination. It doesn't plan transfers.") }}
+  {% endif %}
+{% endif %}
+{% endblock %}
