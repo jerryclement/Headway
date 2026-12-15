@@ -65,7 +65,7 @@ Left unset, the mode is `db` when `POSTGRES_URL` is set, then `snapshot` if one 
 2. Run `python tools/check_queries.py`. It runs every read statement in `queries.sql` once with real values, inside a transaction that is rolled back, and prints `ok` or the PostgreSQL error for each.
 3. Open http://127.0.0.1:5000/data. It shows the row count of all 16 tables and says if the two helper functions are missing.
 
-Most scenario queries call `services_on()` and `current_feeds()`, the first two statements in `queries.sql`. If the database doesn't have them, the screens that need them show the PostgreSQL error. To create them, run:
+R1, R2, P1, P2 and P6 call `services_on()` or `current_feeds()`, the first two statements in `queries.sql`. So do the stop search on R3 and the trip list on R5. If the database doesn't have the two functions, those screens show the PostgreSQL error. To create them, run:
 
 ```
 python tools/check_queries.py --install-functions

@@ -244,6 +244,30 @@ def test_a_trip_is_found_in_whichever_schedule_version_has_it(client, sign_in):
     assert 'name="feed" value="2"' in text_of(client.get(f"/rider/delays?feed=2&trip={trip}"))
 
 
+class NoServicesOn:
+    """The saved data, from a database where services_on() was never created."""
+
+    kind = "db"
+    meta: dict = {}
+
+    def run(self, name, params):
+        if name == "helper_functions":
+            return [dict(services_on=False, current_feeds=True)], 1.0
+        return open_recorded("sample").run(name, params)
+
+    def close(self):
+        pass
+
+
+def test_the_data_page_names_a_missing_helper_function_and_the_screens_it_stops(client):
+    assert "The database is missing" not in text_of(client.get("/data"))
+    web.app.config.update(HEADWAY_SOURCE_FACTORY=NoServicesOn,
+                          HEADWAY_CLOCK=parse_local(open_recorded("sample").meta["as_of"]))
+    page = text_of(client.get("/data"))
+    assert "The database is missing <code>services_on()</code>." in page
+    assert "R1, R2, P2, P6 and some of the pickers show the PostgreSQL error until it exists." in page
+
+
 def test_forms_need_their_token(client, accounts):
     web.app.config.update(HEADWAY_CSRF=True)
     rider = accounts["user"][0]["email"]

@@ -64,12 +64,13 @@
     {% endif %}
 
     {{ issue(functions) }}
-    {% if functions.ok and functions.first and not (functions.first.services_on and functions.first.current_feeds) %}
+    {% if lacking %}
       <div class="callout callout--bad" role="alert">
         {{ disc('severe', 'coral') }}
         <div>
-          <p><strong>The database is missing {% if not functions.first.services_on %}<code>services_on()</code>{% endif %}{% if not functions.first.services_on and not functions.first.current_feeds %} and {% endif %}{% if not functions.first.current_feeds %}<code>current_feeds()</code>{% endif %}.</strong> Most scenario queries call these two functions and fail without them.</p>
-          <p class="muted">They are the first two statements in <code>queries.sql</code>. Run <code>python tools/check_queries.py --install-functions</code> once to create them.</p>
+          <p><strong>The database is missing {% for name in lacking %}<code>{{ name }}()</code>{% if not loop.last %} and {% endif %}{% endfor %}.</strong>
+            {% if blocked %}{{ blocked|join(', ') }} and some of the pickers show the PostgreSQL error until {{ 'it exists' if lacking|length == 1 else 'they exist' }}.{% endif %}</p>
+          <p class="muted">Both are defined at the top of <code>queries.sql</code>. Run <code>python tools/check_queries.py --install-functions</code> once to create them.</p>
         </div>
       </div>
     {% endif %}

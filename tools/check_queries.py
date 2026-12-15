@@ -10,7 +10,7 @@ database, inside a transaction that is rolled back. The one write the app
 uses, create_delay_report, runs the same way, so nothing is left behind. The
 other write statements are listed and not run.
 
-Most scenario queries call services_on() and current_feeds(), the two
+Several scenario queries call services_on() or current_feeds(), the two
 functions at the top of queries.sql. --install-functions creates them, using
 the text in queries.sql as written.
 """

@@ -679,9 +679,18 @@ def data_page():
     total = sum(c.first["n"] for c in counts.values() if c.ok and c.first)
     statements = [dict(query=q, used_by=scenarios.USED_BY.get(q.name), lookup=scenarios.LOOKUPS.get(q.name))
                   for q in sqlfile.team()]
+    # Which of the two helper functions the database lacks, and the screens whose
+    # statement calls one of those. The list is read from the SQL, so it follows queries.sql.
+    functions = ask("helper_functions")
+    lacking = [name for name in ("services_on", "current_feeds") if functions.first and not functions.first.get(name)]
+    blocked = []
+    if lacking:
+        calls = re.compile(r"\b(" + "|".join(lacking) + r")\s*\(")
+        blocked = [s["id"] for s in scenarios.SCENARIOS
+                   if any(calls.search(item["query"].text) for item in statements if item["query"].name in s["sql"])]
     return render_template("data.html", feeds=feeds, counts=counts, total=total,
                            agencies=ask("route_count_by_agency"), roles=ask("users_by_role"),
-                           functions=ask("helper_functions"), statements=statements,
+                           functions=functions, lacking=lacking, blocked=blocked, statements=statements,
                            schedule_tables=config.SCHEDULE_TABLES, rider_tables=config.RIDER_TABLES,
                            coverage=shape.coverage(feeds.rows, clock().today.isoformat()),
                            secret_set=bool(os.environ.get("SECRET_KEY")), on_vercel=config.on_vercel(),
