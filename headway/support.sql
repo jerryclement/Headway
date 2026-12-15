@@ -38,12 +38,15 @@ ORDER BY MIN(st.departure_time), t.trip_id;
 
 -- name: trip_route
 -- Purpose: The route and agency of one trip, so R5 can show that route's delay history.
+-- A link to R5 names a trip and not its feed, so this looks in every loaded schedule version.
+-- One row comes back for each version that has the trip.
 SELECT t.feed_id, t.trip_id, t.headsign, r.route_id, r.short_name, r.long_name, r.route_type,
        a.name AS agency
 FROM trip t
 JOIN route r  ON r.feed_id = t.feed_id AND r.route_id = t.route_id
 JOIN agency a ON a.feed_id = r.feed_id AND a.agency_id = r.agency_id
-WHERE t.feed_id = :feed_id AND t.trip_id = :trip_id;
+WHERE t.trip_id = :trip_id
+ORDER BY t.feed_id;
 
 -- name: stop_details
 -- Purpose: One stop's name and code, for a stop reached through the search box on R3.

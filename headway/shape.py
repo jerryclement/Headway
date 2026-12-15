@@ -104,6 +104,25 @@ def commute_trips(rows: list[dict], now_s: int) -> list[dict]:
     return rows
 
 
+TRIP_PILLS = 24
+
+
+def trips_near(rows: list[dict], now_s: int, keep: str | None = None) -> list[dict]:
+    """R5: at most TRIP_PILLS of a route's trips, starting with the ones that leave about now.
+
+    A frequent route has hundreds of trips a day, too many to list as buttons.
+    The trip already picked stays in the list wherever it falls.
+    """
+    if len(rows) <= TRIP_PILLS:
+        return rows
+    starts = [hhmm_seconds(t["starts"]) or 0 for t in rows]
+    first = next((i for i, start in enumerate(starts) if start >= now_s - 1800), len(rows))
+    first = max(0, min(first, len(rows) - TRIP_PILLS))
+    picked = set(range(first, first + TRIP_PILLS))
+    picked.update(i for i, t in enumerate(rows) if keep and t["trip_id"] == keep)
+    return [rows[i] for i in sorted(picked)]
+
+
 def alerts(rows: list[dict]) -> list[dict]:
     """R4: pick each alert's look and split the 'affects' list into stops and routes."""
     out = []

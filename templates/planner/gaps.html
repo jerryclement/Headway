@@ -1,5 +1,5 @@
 {% extends "scenario.html" %}
-{% from "_macros.html" import icon, disc, route, issue, empty %}
+{% from "_macros.html" import icon, disc, route, issue, empty, feed_label %}
 
 {% block lead %}How many stops each agency serves on weekdays and never on a Saturday or Sunday.{% endblock %}
 
@@ -8,7 +8,7 @@
 {% if feeds.rows|length > 1 %}
   <nav class="pills" aria-label="Schedule versions">
     {% for f in feeds %}
-      <a href="{{ url_for('planner_gaps', feed=f.feed_id) }}"{% if feed and f.feed_id == feed.feed_id %} aria-current="true"{% endif %}>{{ f.version or ('Feed ' ~ f.feed_id) }}</a>
+      <a href="{{ url_for('planner_gaps', feed=f.feed_id) }}"{% if feed and f.feed_id == feed.feed_id %} aria-current="true"{% endif %}>{{ feed_label(f, feeds) }}</a>
     {% endfor %}
   </nav>
 {% endif %}

@@ -1,5 +1,5 @@
 {% extends "scenario.html" %}
-{% from "_macros.html" import icon, disc, route, issue, empty %}
+{% from "_macros.html" import icon, disc, route, issue, empty, feed_label %}
 
 {% macro feed_name(f) %}{{ f.version or ('Feed ' ~ f.feed_id) }}{% endmacro %}
 
@@ -39,7 +39,7 @@
       <div class="field">
         <label for="old">Earlier schedule</label>
         <select id="old" name="old">
-          {% for f in feeds %}<option value="{{ f.feed_id }}"{% if f.feed_id == old.feed_id %} selected{% endif %}>{{ feed_name(f) }}, from {{ f.valid_start_date|day_year }}</option>{% endfor %}
+          {% for f in feeds %}<option value="{{ f.feed_id }}"{% if f.feed_id == old.feed_id %} selected{% endif %}>{{ feed_label(f, feeds) }}, from {{ f.valid_start_date|day_year }}</option>{% endfor %}
         </select>
       </div>
       <div class="field field--short">
@@ -49,7 +49,7 @@
       <div class="field">
         <label for="new">Later schedule</label>
         <select id="new" name="new">
-          {% for f in feeds %}<option value="{{ f.feed_id }}"{% if f.feed_id == new.feed_id %} selected{% endif %}>{{ feed_name(f) }}, from {{ f.valid_start_date|day_year }}</option>{% endfor %}
+          {% for f in feeds %}<option value="{{ f.feed_id }}"{% if f.feed_id == new.feed_id %} selected{% endif %}>{{ feed_label(f, feeds) }}, from {{ f.valid_start_date|day_year }}</option>{% endfor %}
         </select>
       </div>
       <div class="field field--short">

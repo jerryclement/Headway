@@ -509,18 +509,26 @@ def rider_delays():
     now, user = clock(), me()
     feeds = ask("list_feeds")
     feed = chosen_feed(feeds)
-    feed_id = feed["feed_id"] if feed else None
     route_id, trip_id = request.values.get("route") or None, request.values.get("trip") or None
 
     routes = trip = timetable = trips = history = None
+    if feed and trip_id:
+        # A link from R2 or from "Your reports" names the trip and not its feed, so the
+        # lookup covers every loaded version. The same trip ID can be in two versions of
+        # a schedule. The feed already chosen wins, and otherwise the screen moves to the
+        # feed the trip is in.
+        trip = ask("trip_route", trip_id=trip_id)
+        if trip.ok and not trip.rows:
+            abort(404)
+        if trip.rows:
+            row = next((r for r in trip.rows if r["feed_id"] == feed["feed_id"]), trip.rows[0])
+            trip.rows = [row]
+            feed = next((f for f in feeds if f["feed_id"] == row["feed_id"]), feed)
+            route_id = row["route_id"]
+    feed_id = feed["feed_id"] if feed else None
     if feed_id is not None:
         routes = ask("routes_by_agency", feed_id=feed_id)
         if trip_id:
-            trip = ask("trip_route", feed_id=feed_id, trip_id=trip_id)
-            if trip.ok and not trip.rows:
-                abort(404)
-            if trip.first:
-                route_id = trip.first["route_id"]
             timetable = ask("trip_timetable", feed_id=feed_id, trip_id=trip_id)
         if route_id:
             trips = ask("route_trips", feed_id=feed_id, route_id=route_id, travel_date=now.today)
@@ -555,8 +563,12 @@ def rider_delays():
         shape.bars(history.rows, "avg_delay")
     mine = ask("my_delay_reports", user_id=user["id"])
     picked = next((r for r in routes if r["route_id"] == route_id), None) if routes and route_id else None
+    trip_list = trips.rows if trips else []
+    if "all" not in request.args:
+        trip_list = shape.trips_near(trip_list, now.now_s, keep=trip_id)
     return render_template("rider/delays.html", feeds=feeds, feed=feed, routes=routes, picked=picked,
-                           route_id=route_id, trips=trips, trip=trip, trip_id=trip_id, timetable=timetable,
+                           route_id=route_id, trips=trips, trip_list=trip_list, trip=trip, trip_id=trip_id,
+                           timetable=timetable,
                            history=history, mine=mine, errors=errors, form=form,
                            crowding=CROWDING), (400 if errors else 200)
 

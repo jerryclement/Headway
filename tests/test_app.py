@@ -204,6 +204,46 @@ class EmptyTrip:
         pass
 
 
+class TwoFeeds:
+    """The saved data, plus a second schedule version from another publisher."""
+
+    kind = "db"
+    meta: dict = {}
+
+    def run(self, name, params):
+        saved = open_recorded("sample")
+        if name == "list_feeds":
+            rows, ms = saved.run(name, params)
+            return rows + [dict(rows[0], feed_id=2, publisher="Another Agency", version="other-1")], ms
+        if name == "trip_route":
+            other = dict(feed_id=2, trip_id=params["trip_id"], headsign="Elsewhere", route_id="X9", short_name="X9",
+                         long_name=None, route_type=3, agency="Another Agency")
+            if params["trip_id"] == "X9-1":          # a trip only the second version has
+                return [other], 1.0
+            rows, ms = saved.run(name, params)       # a trip ID both versions use
+            return rows + [other], ms
+        return saved.run(name, params)
+
+    def close(self):
+        pass
+
+
+def test_a_trip_is_found_in_whichever_schedule_version_has_it(client, sign_in):
+    sign_in("user")
+    trip = a_trip(client)
+    web.app.config.update(HEADWAY_SOURCE_FACTORY=TwoFeeds,
+                          HEADWAY_CLOCK=parse_local(open_recorded("sample").meta["as_of"]))
+
+    # a link that names only the trip lands on the version that has it
+    elsewhere = text_of(client.get("/rider/delays?trip=X9-1"))
+    assert 'name="feed" value="2"' in elsewhere and "to Elsewhere" in elsewhere
+    assert 'aria-current="true">Another Agency, other-1</a>' in elsewhere
+
+    # a trip ID that two versions share opens in the version in effect, unless the link names the other
+    assert 'name="feed" value="1"' in text_of(client.get(f"/rider/delays?trip={trip}"))
+    assert 'name="feed" value="2"' in text_of(client.get(f"/rider/delays?feed=2&trip={trip}"))
+
+
 def test_forms_need_their_token(client, accounts):
     web.app.config.update(HEADWAY_CSRF=True)
     rider = accounts["user"][0]["email"]

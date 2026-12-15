@@ -1,10 +1,17 @@
 {% extends "scenario.html" %}
-{% from "_macros.html" import icon, disc, route, issue, empty %}
+{% from "_macros.html" import icon, disc, route, issue, empty, feed_label %}
 
 {% block lead %}Report a late trip, then see how late its route has run, month by month.{% endblock %}
 
 {% block screen %}
 {{ issue(feeds) }}
+{% if feeds.rows|length > 1 %}
+  <nav class="pills" aria-label="Schedule versions">
+    {% for f in feeds %}
+      <a href="{{ url_for('rider_delays', feed=f.feed_id) }}"{% if feed and f.feed_id == feed.feed_id %} aria-current="true"{% endif %}>{{ feed_label(f, feeds) }}</a>
+    {% endfor %}
+  </nav>
+{% endif %}
 {% if routes %}{{ issue(routes) }}{% endif %}
 
 {% if routes and routes.rows %}
@@ -31,10 +38,14 @@
     {{ issue(trips) }}
     {% if trips.ok and trips.rows %}
       <nav class="pills pills--trips" aria-label="Trips on {{ clock.today|day }}">
-        {% for t in trips %}
+        {% for t in trip_list %}
           <a href="{{ url_for('rider_delays', feed=feed.feed_id if feeds.rows|length > 1 else None, trip=t.trip_id) }}"{% if t.trip_id == trip_id %} aria-current="true"{% endif %}>{{ t.starts|hhmm }}{% if t.headsign %} to {{ t.headsign }}{% endif %}</a>
         {% endfor %}
       </nav>
+      {% if trip_list|length < trips.rows|length %}
+        <p class="muted">Showing {{ trip_list|length }} of {{ trips.rows|length|num }} trips, the ones that leave around {{ clock.now_s|clock }}.
+          <a href="{{ url_for('rider_delays', feed=feed.feed_id if feeds.rows|length > 1 else None, route=route_id, trip=trip_id, all=1) }}">Show all</a></p>
+      {% endif %}
     {% elif trips.ok %}
       <p class="muted">This route has no trips on {{ clock.today|day }}.</p>
     {% endif %}

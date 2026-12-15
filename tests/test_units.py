@@ -245,6 +245,18 @@ def test_commute_trips_are_marked_against_the_clock():
     assert out[1]["wait_s"] == 1800 and [r["ride_min"] for r in out] == [25, 40, 40]
 
 
+def test_a_long_trip_list_is_cut_to_the_trips_that_leave_about_now():
+    few = [dict(trip_id=f"T{n}", starts=f"{6 + n:02d}:00") for n in range(6)]
+    assert shape.trips_near(few, now_s=9 * 3600) == few                       # a short list is left alone
+    many = [dict(trip_id=f"T{n}", starts=f"{5 + n // 6:02d}:{n % 6 * 10:02d}") for n in range(108)]   # every 10 min from 5:00
+    near = shape.trips_near(many, now_s=8 * 3600)
+    assert len(near) == shape.TRIP_PILLS and near[0]["starts"] == "07:30"     # from half an hour back
+    late = shape.trips_near(many, now_s=23 * 3600 + 50 * 60)
+    assert len(late) == shape.TRIP_PILLS and late[-1] == many[-1]             # near the end: the last ones
+    kept = shape.trips_near(many, now_s=8 * 3600, keep="T2")
+    assert kept[0]["trip_id"] == "T2" and len(kept) == shape.TRIP_PILLS + 1   # the picked trip stays listed
+
+
 def test_alerts_split_what_they_affect():
     rows = [dict(severity="SEVERE", affects="Route 12, Stop Maple St & Ave 1, Route 2", headline="x"),
             dict(severity=None, affects=None, headline="y"), dict(severity="odd", affects="Everything", headline="z")]

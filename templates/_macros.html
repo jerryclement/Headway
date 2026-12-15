@@ -14,6 +14,11 @@
 <span class="route"{% if title %} title="{{ title }}"{% endif %}>{{ icon(type|mode if type is not none else 'route') }}<span><span class="sr">Route </span>{{ name }}</span>{% if type is not none %}<span class="sr">, {{ type|mode_word }}</span>{% endif %}</span>
 {%- endmacro %}
 
+{# A schedule version's name in a picker. The publisher goes in front when more than one is loaded. #}
+{% macro feed_label(f, feeds) -%}
+{% if f.publisher and feeds.rows|map(attribute='publisher')|unique|list|length > 1 %}{{ f.publisher }}, {% endif %}{{ f.version or ('feed ' ~ f.feed_id) }}
+{%- endmacro %}
+
 {# Shown in place of results when a query failed or wasn't saved. #}
 {% macro issue(result) -%}
   {% if result and result.error %}
