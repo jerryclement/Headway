@@ -1,0 +1,70 @@
+{% extends "scenario.html" %}
+{% from "_macros.html" import icon, disc, route, issue, empty %}
+
+{% block lead %}Stops within a short walk of one of yours that are served by an agency your stop doesn't have, and the routes that agency runs there.{% endblock %}
+
+{% block screen %}
+{{ issue(saved) }}
+
+{% if saved.rows %}
+  <nav class="pills" aria-label="Your saved stops">
+    {% for s in tabs %}
+      <a href="{{ url_for('rider_transfers', feed=s.feed_id, stop=s.stop_id) }}"{% if chosen and s.feed_id == chosen.feed_id and s.stop_id == chosen.stop_id %} aria-current="true"{% endif %}>{{ s.nickname or s.name }}</a>
+    {% endfor %}
+  </nav>
+{% elif saved.ok %}
+  <p class="context">This account hasn't saved any stops. Search for one instead.</p>
+{% endif %}
+
+<form class="form form--row" method="get" action="{{ url_for('rider_transfers') }}" role="search">
+  <div class="field">
+    <label for="q">Or start from another stop</label>
+    <input id="q" name="q" type="search" value="{{ search }}" maxlength="60" placeholder="Part of a stop name">
+  </div>
+  <button class="btn btn--quiet" type="submit">Search</button>
+</form>
+
+{% if matches %}
+  {{ issue(matches) }}
+  {% if matches.ok and matches.rows %}
+    <ul class="results" aria-label="Stops matching {{ search }}">
+      {% for m in matches.rows[:12] %}
+        <li><a href="{{ url_for('rider_transfers', feed=m.feed_id, stop=m.stop_id) }}">{{ m.name }}</a> <span class="muted">stop {{ m.stop_code or m.stop_id }}</span></li>
+      {% endfor %}
+    </ul>
+    {% if matches.rows|length > 12 %}<p class="muted">Showing 12 of {{ matches.rows|length }} matches. Type more of the name to narrow it.</p>{% endif %}
+  {% elif matches.ok %}
+    <p class="muted">No stop in the current schedule has "{{ search }}" in its name.</p>
+  {% endif %}
+{% endif %}
+
+{% if looked_up %}{{ issue(looked_up) }}{% endif %}
+{% if chosen %}
+  <p class="context">Walking from <strong>{{ chosen.name }}</strong>{% if chosen.nickname %}, saved as {{ chosen.nickname }}{% endif %}.</p>
+
+  {{ issue(found) }}
+  {% if found.ok and found.rows %}
+    <div class="scroll">
+      <table class="table">
+        <caption class="sr">Nearby stops served by another agency, nearest first</caption>
+        <thead><tr><th scope="col">Stop</th><th scope="col">Run by</th><th scope="col" class="num">Walk</th><th scope="col" class="num">Routes</th><th scope="col">Serving it</th></tr></thead>
+        <tbody>
+          {% for n in found %}
+            <tr>
+              <th scope="row">{{ n.nearby_stop }}</th>
+              <td>{{ n.agency }}</td>
+              <td class="num">{{ n.walk_minutes }} min <span class="muted">({{ n.distance_m|num }} m)</span></td>
+              <td class="num">{{ n.route_count }}</td>
+              <td class="wrapcell"><span class="chips">{% for name in n.routes|names %}<span class="chip">{{ name }}</span>{% endfor %}</span></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% elif found.ok %}
+    {{ empty("No other agency serves a stop within a walk of this one.", "A nearby stop is listed only when an agency serves it that doesn't serve the stop you start from.", 'walk') }}
+  {% endif %}
+{% elif looked_up and looked_up.ok %}
+  {{ empty("That stop isn't in the database.", "Pick one of your saved stops, or search by name.", 'walk') }}
+{% endif %}
+{% endblock %}

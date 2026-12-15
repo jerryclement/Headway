@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Headway{% endblock %}</title>
+  <meta name="description" content="Headway, a multi-agency transit database for riders and planners. CSS 475, Team 2.">
+  <meta name="robots" content="noindex">
+  <link rel="preload" href="{{ url_for('static', filename='fonts/carlito-latin-400-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ asset('css/headway.css') }}">
+  <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+</head>
+{% from "_macros.html" import icon %}
+<body class="{% block body_class %}{% endblock %}">
+<a class="skip" href="#main">Skip to the page</a>
+
+<header class="topbar">
+  <div class="topbar__in">
+    <a class="brand" href="{{ url_for('home') }}">
+      <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M2 16h28" stroke="#1B998B" stroke-width="4" stroke-linecap="round"/>
+        <path d="M16 2v28" stroke="#F2B134" stroke-width="4" stroke-linecap="round"/>
+        <path d="M6 6l20 20" stroke="#E4572E" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="16" cy="16" r="7.5" fill="#fff" stroke="#13213C" stroke-width="2"/>
+        <circle cx="16" cy="16" r="2.8" fill="#13213C"/>
+      </svg>
+      <span class="brand__name">Headway</span>
+    </a>
+    <nav class="topbar__nav" aria-label="Main">
+      <a href="{{ url_for('rider_menu') }}"{% if request.path.startswith('/rider') %} aria-current="true"{% endif %}>Rider</a>
+      <a href="{{ url_for('planner_menu') }}"{% if request.path.startswith('/planner') %} aria-current="true"{% endif %}>Planner</a>
+      <a href="{{ url_for('data_page') }}"{% if request.path.startswith('/data') %} aria-current="true"{% endif %}>Data</a>
+    </nav>
+    <div class="topbar__who">
+      {% if me %}
+        <span class="who">
+          <span class="who__name">{{ me.name }}</span>
+          <span class="who__role">{{ {'user': 'Rider', 'planner': 'Planner', 'admin': 'Admin'}.get(me.role, me.role) }}</span>
+        </span>
+        <form method="post" action="{{ url_for('sign_out') }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <button class="topbar__btn" type="submit">Sign out</button>
+        </form>
+      {% else %}
+        <a class="topbar__btn" href="{{ url_for('sign_in') }}">Sign in</a>
+      {% endif %}
+    </div>
+  </div>
+</header>
+
+{% if mode == 'sample' %}
+  <div class="notice" role="note">
+    <div class="notice__in">
+      {{ icon('flask') }}
+      <p><strong>Saved copy of the seed data.</strong> No database is connected, so each screen shows what its query returned
+      when the copy was made. The clock is fixed at {{ clock.now()|moment }}.</p>
+    </div>
+  </div>
+{% elif mode == 'snapshot' %}
+  <div class="notice" role="note">
+    <div class="notice__in">
+      {{ icon('archive') }}
+      <p><strong>Saved results.</strong> Each screen shows what its query returned from the database
+      {% if recording.recorded_at %}on {{ recording.recorded_at|moment }}{% endif %}. The clock is fixed at {{ clock.now()|moment }}.</p>
+    </div>
+  </div>
+{% elif clock.fixed %}
+  <div class="notice" role="note">
+    <div class="notice__in">
+      {{ icon('clock') }}
+      <p><strong>The clock is set to {{ clock.now()|moment }}</strong>{% if clock.fixed_by == 'session' %} for this browser{% endif %}.
+      Schedules are read as of that time. <a href="{{ url_for('data_page') }}#clock">Change it</a></p>
+    </div>
+  </div>
+{% endif %}
+
+<main id="main">
+  {% with notes = get_flashed_messages(with_categories=true) %}
+    {% if notes %}
+      <div class="wrap flashes">
+        {% for kind, text in notes %}
+          <p class="flash flash--{{ kind }}" role="status">{{ icon('ok' if kind == 'ok' else 'severe') }}<span>{{ text }}</span></p>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+  {% block main %}{% endblock %}
+</main>
+
+<footer class="foot">
+  <div class="foot__in">
+    <p>Team 2 · Headway · CSS 475 Database Systems</p>
+    <p>
+      {% if mode == 'db' %}Live database{% elif mode == 'snapshot' %}Saved results{% else %}Saved seed data{% endif %},
+      {{ clock.now()|moment }} Pacific
+    </p>
+  </div>
+</footer>
+
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<script src="{{ asset('js/headway.js') }}" defer></script>
+</body>
+</html>

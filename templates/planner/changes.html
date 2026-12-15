@@ -1,0 +1,105 @@
+{% extends "scenario.html" %}
+{% from "_macros.html" import icon, disc, route, issue, empty %}
+
+{% macro feed_name(f) %}{{ f.version or ('Feed ' ~ f.feed_id) }}{% endmacro %}
+
+{% block lead %}Trips per route in two versions of a schedule, each counted on one date. A route in only one version shows as new or cut.{% endblock %}
+
+{% block screen %}
+{{ issue(feeds) }}
+{% if feeds.ok and not feeds.rows %}
+  {{ empty("No schedule is loaded.", "Run database/seed_GTFS.sql to load one.", 'branch') }}
+{% endif %}
+
+{% if old and new %}
+  <div class="versions">
+    <div class="version">
+      <span class="label">Earlier schedule</span>
+      <strong>{{ feed_name(old) }}</strong>
+      <span class="muted">Trips on {{ old_date|day }}. Valid {{ old.valid_start_date|day_year }} to {{ old.valid_end_date|day_year }}.</span>
+    </div>
+    <span class="versions__to" aria-hidden="true"></span>
+    <div class="version">
+      <span class="label">Later schedule</span>
+      <strong>{{ feed_name(new) }}</strong>
+      <span class="muted">Trips on {{ new_date|day }}. Valid {{ new.valid_start_date|day_year }} to {{ new.valid_end_date|day_year }}.</span>
+    </div>
+  </div>
+
+  {% if one_version %}
+    <div class="callout callout--warn">
+      {{ disc('info', 'amber') }}
+      <div>
+        <p><strong>Only one schedule version is loaded, so both sides are the same schedule.</strong> Every route shows no change.</p>
+        <p class="muted">Load a second version under its own feed_id and this screen compares the two.</p>
+      </div>
+    </div>
+  {% elif mode == 'db' %}
+    <form class="form form--row" method="get" action="{{ url_for('planner_changes') }}">
+      <div class="field">
+        <label for="old">Earlier schedule</label>
+        <select id="old" name="old">
+          {% for f in feeds %}<option value="{{ f.feed_id }}"{% if f.feed_id == old.feed_id %} selected{% endif %}>{{ feed_name(f) }}, from {{ f.valid_start_date|day_year }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field field--short">
+        <label for="old_date">Counted on</label>
+        <input id="old_date" name="old_date" type="date" value="{{ old_date.isoformat() }}">
+      </div>
+      <div class="field">
+        <label for="new">Later schedule</label>
+        <select id="new" name="new">
+          {% for f in feeds %}<option value="{{ f.feed_id }}"{% if f.feed_id == new.feed_id %} selected{% endif %}>{{ feed_name(f) }}, from {{ f.valid_start_date|day_year }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field field--short">
+        <label for="new_date">Counted on</label>
+        <input id="new_date" name="new_date" type="date" value="{{ new_date.isoformat() }}">
+      </div>
+      <button class="btn btn--quiet" type="submit">Compare</button>
+    </form>
+  {% endif %}
+
+  {{ issue(found) }}
+  {% if found.ok and change.rows %}
+    <ul class="tiles">
+      <li class="tile"><span class="tile__label">Trips, earlier</span><span class="tile__value">{{ change.old_total|compact }}</span></li>
+      <li class="tile"><span class="tile__label">Trips, later</span><span class="tile__value">{{ change.new_total|compact }}</span></li>
+      <li class="tile"><span class="tile__label">Routes added</span><span class="tile__value">{{ change.counts.new }}</span></li>
+      <li class="tile"><span class="tile__label">Routes cut</span><span class="tile__value">{{ change.counts.cut }}</span></li>
+    </ul>
+
+    <div class="legend" aria-label="Change in trips">
+      <span class="legend__item"><span class="swatch swatch--less"></span>Fewer trips</span>
+      <span class="legend__item"><span class="swatch swatch--more"></span>More trips</span>
+    </div>
+    <div class="scroll">
+      <table class="table">
+        <caption class="sr">Trips per route in the two schedules</caption>
+        <thead>
+          <tr><th scope="col">Route</th><th scope="col">Agency</th><th scope="col" class="num">Earlier</th><th scope="col" class="num">Later</th><th scope="col" class="divhead">Change in trips</th><th scope="col">Result</th></tr>
+        </thead>
+        <tbody>
+          {% for r in change.rows %}
+            <tr>
+              <th scope="row">{{ route(r.route) }}</th>
+              <td>{{ r.agency }}</td>
+              <td class="num">{{ r.old_trips|num }}</td>
+              <td class="num">{{ r.new_trips|num }}</td>
+              <td data-tip="Route {{ r.route }}: {{ r.old_trips }} to {{ plural(r.new_trips, 'trip') }}">
+                <div class="div">
+                  <span class="div__side div__side--neg">{% if r.diff < 0 %}<span class="div__val">{{ r.diff }}</span><span class="div__bar div__bar--neg" style="--v: {{ r.bar / 100 }}"></span>{% endif %}</span>
+                  <span class="div__side">{% if r.diff > 0 %}<span class="div__bar div__bar--pos" style="--v: {{ r.bar / 100 }}"></span><span class="div__val">+{{ r.diff }}</span>{% elif r.diff == 0 %}<span class="div__val div__val--zero">0</span>{% endif %}</span>
+                </div>
+              </td>
+              <td><span class="state{% if r.status in ('new', 'cut') %} state--on{% endif %}">{{ r.status_label }}</span></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% elif found and found.ok %}
+    {{ empty("Neither schedule has trips on those dates.", None, 'branch') }}
+  {% endif %}
+{% endif %}
+{% endblock %}

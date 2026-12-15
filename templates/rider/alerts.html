@@ -1,0 +1,30 @@
+{% extends "scenario.html" %}
+{% from "_macros.html" import icon, disc, route, issue, empty %}
+
+{% block lead %}Notices in effect right now that name one of your saved stops, or a route that serves one.{% endblock %}
+
+{% block screen %}
+{{ issue(found) }}
+{% if found.ok and not alerts %}
+  {{ empty("No alerts for your stops right now.", "An alert shows here when it names one of your saved stops or a route that serves one.", 'ok') }}
+{% endif %}
+
+<ul class="alerts">
+  {% for a in alerts %}
+    <li class="alert alert--{{ a.kind }}">
+      {{ disc(a.icon, a.tone) }}
+      <div class="alert__body">
+        <p class="alert__kind">{{ a.label }}</p>
+        <h2>{{ a.headline }}</h2>
+        {% if a.message %}<p>{{ a.message }}</p>{% endif %}
+        <dl class="alert__facts">
+          <div><dt>In effect</dt><dd>{% if a.ends_at %}Until {{ a.ends_at|moment }}{% else %}Until further notice{% endif %}</dd></div>
+          {% if a.stops %}<div><dt>{{ 'Your stop' if a.stops|length == 1 else 'Your stops' }}</dt><dd>{{ a.stops|join(', ') }}</dd></div>{% endif %}
+          {% if a.routes %}<div><dt>{{ 'Route' if a.routes|length == 1 else 'Routes' }}</dt><dd><span class="chips">{% for name in a.routes %}<span class="chip">{{ name }}</span>{% endfor %}</span></dd></div>{% endif %}
+          {% if a.other %}<div><dt>Also</dt><dd>{{ a.other|join(', ') }}</dd></div>{% endif %}
+        </dl>
+      </div>
+    </li>
+  {% endfor %}
+</ul>
+{% endblock %}

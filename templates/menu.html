@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, disc %}
+{% block title %}{{ group|capitalize }} menu · Headway{% endblock %}
+{% block body_class %}on-{{ group }}{% endblock %}
+
+{% block main %}
+<div class="wrap">
+  <header class="head">
+    <h1>{{ group|capitalize }} menu</h1>
+    {% if group == 'rider' %}
+      <p class="lead">Five screens for a signed-in rider. Each one answers a question with one query over your saved stops, your commutes and the loaded schedules.</p>
+    {% else %}
+      <p class="lead">Six screens for a planner. Each one groups the loaded schedules or the riders' delay reports to compare routes, stops and agencies.</p>
+    {% endif %}
+  </header>
+
+  <ul class="cards">
+    {% for s in groups[group] %}
+      <li>
+        <a class="card card--link" href="{{ url_for(s.endpoint) }}">
+          {{ disc(s.icon, 'teal' if group == 'rider' else 'sky') }}
+          <span class="card__text">
+            <span class="card__title"><span class="card__id">{{ s.id }}</span> {{ s.title }}</span>
+            <span class="card__body">{{ s.summary }}</span>
+          </span>
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+
+  {% if can('planner' if group == 'rider' else 'rider') %}
+    <p class="muted">Your account also opens the <a href="{{ url_for('planner_menu' if group == 'rider' else 'rider_menu') }}">{{ 'planner' if group == 'rider' else 'rider' }} menu</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}

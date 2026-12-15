@@ -1,0 +1,45 @@
+{% extends "scenario.html" %}
+{% from "_macros.html" import icon, disc, route, issue, empty %}
+
+{% block lead %}Stops ranked by the agencies and routes a rider can reach there or after a short walk, in the schedule in effect on {{ clock.today|day }}.{% endblock %}
+
+{% block screen %}
+<form class="form form--row" method="get" action="{{ url_for('planner_hubs') }}">
+  <div class="field field--short">
+    <label for="min">Routes, at least</label>
+    <input id="min" name="min" type="number" inputmode="numeric" min="1" max="50" value="{{ min_routes }}">
+  </div>
+  <div class="field field--short">
+    <label for="rows">Stops to list</label>
+    <input id="rows" name="rows" type="number" inputmode="numeric" min="5" max="100" value="{{ max_rows }}">
+  </div>
+  <button class="btn btn--quiet" type="submit">Rank</button>
+</form>
+
+{{ issue(found) }}
+{% if found.ok and found.rows %}
+  <div class="scroll">
+    <table class="table">
+      <caption class="sr">Transfer hubs, most agencies first, then most routes</caption>
+      <thead>
+        <tr><th scope="col" class="num">Rank</th><th scope="col">Stop</th><th scope="col">Agencies in reach</th><th scope="col" class="barhead">Routes in reach</th></tr>
+      </thead>
+      <tbody>
+        {% for h in found %}
+          <tr>
+            <td class="num">{{ loop.index }}</td>
+            <th scope="row">{{ h.name }} <span class="muted">{{ h.stop_id }}</span></th>
+            <td><span class="state{% if h.agencies >= 2 %} state--on{% endif %}">{{ plural(h.agencies, 'agency', 'agencies') }}</span></td>
+            <td class="barcell" data-tip="{{ h.name }}: {{ plural(h.routes, 'route') }} from {{ plural(h.agencies, 'agency', 'agencies') }}">
+              <span class="bar" style="--v: {{ h.bar / 100 }}"></span><span class="bar__val">{{ h.routes }}</span>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">A route counts for a stop when it serves that stop or one a transfer link reaches from it.</p>
+{% elif found.ok %}
+  {{ empty("No stop has that many routes in reach.", "Lower the number of routes and rank again.", 'swap') }}
+{% endif %}
+{% endblock %}

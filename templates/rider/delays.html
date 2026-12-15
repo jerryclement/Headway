@@ -1,0 +1,160 @@
+{% extends "scenario.html" %}
+{% from "_macros.html" import icon, disc, route, issue, empty %}
+
+{% block lead %}Report a late trip, then see how late its route has run, month by month.{% endblock %}
+
+{% block screen %}
+{{ issue(feeds) }}
+{% if routes %}{{ issue(routes) }}{% endif %}
+
+{% if routes and routes.rows %}
+<section class="picker" aria-labelledby="pick-h">
+  <h2 id="pick-h">Which trip was late?</h2>
+  <form class="form form--row" method="get" action="{{ url_for('rider_delays') }}">
+    {% if feeds.rows|length > 1 %}<input type="hidden" name="feed" value="{{ feed.feed_id }}">{% endif %}
+    <div class="field">
+      <label for="route">Route</label>
+      <select id="route" name="route">
+        {% for agency, items in routes.rows|groupby('agency') %}
+          <optgroup label="{{ agency }}">
+            {% for r in items %}
+              <option value="{{ r.route_id }}"{% if r.route_id == route_id %} selected{% endif %}>{{ r.short_name or r.route_id }}{% if r.long_name %}, {{ r.long_name }}{% endif %}</option>
+            {% endfor %}
+          </optgroup>
+        {% endfor %}
+      </select>
+    </div>
+    <button class="btn btn--quiet" type="submit">Show today's trips</button>
+  </form>
+
+  {% if trips %}
+    {{ issue(trips) }}
+    {% if trips.ok and trips.rows %}
+      <nav class="pills pills--trips" aria-label="Trips on {{ clock.today|day }}">
+        {% for t in trips %}
+          <a href="{{ url_for('rider_delays', feed=feed.feed_id if feeds.rows|length > 1 else None, trip=t.trip_id) }}"{% if t.trip_id == trip_id %} aria-current="true"{% endif %}>{{ t.starts|hhmm }}{% if t.headsign %} to {{ t.headsign }}{% endif %}</a>
+        {% endfor %}
+      </nav>
+    {% elif trips.ok %}
+      <p class="muted">This route has no trips on {{ clock.today|day }}.</p>
+    {% endif %}
+  {% endif %}
+</section>
+{% endif %}
+
+{% if trip %}
+  {{ issue(trip) }}
+  {% if trip.first %}
+    {% set t = trip.first %}
+    {% set stops = timetable.rows if timetable and timetable.ok else [] %}
+    <section class="tripcard" aria-labelledby="trip-h">
+      <header class="tripcard__head">
+        {{ route(t.short_name or t.route_id, t.route_type, t.long_name) }}
+        <div>
+          <h2 id="trip-h">{% if stops %}The {{ stops[0].departs|hhmm }}{% else %}Trip {{ t.trip_id }}{% endif %}{% if t.headsign %} to {{ t.headsign }}{% endif %}</h2>
+          <p class="muted">{{ t.agency }}, trip <code>{{ t.trip_id }}</code>.{% if stops %} Leaves {{ stops[0].name }} at {{ stops[0].departs|hhmm }} and reaches {{ stops[-1].name }} at {{ stops[-1].arrives|hhmm }}.{% endif %}</p>
+        </div>
+      </header>
+
+      <div class="twocol twocol--form">
+        <form class="form" method="post" action="{{ url_for('rider_delays') }}" novalidate>
+          <h3>Report this trip</h3>
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="feed" value="{{ feed.feed_id }}">
+          <input type="hidden" name="trip" value="{{ trip_id }}">
+          <div class="field{% if errors.delay %} field--bad{% endif %}">
+            <label for="delay">Minutes late</label>
+            <input id="delay" name="delay" type="number" inputmode="numeric" min="0" max="240" step="1" required value="{{ form.delay }}"{% if errors.delay %} aria-describedby="delay-err" aria-invalid="true"{% endif %}>
+            {% if errors.delay %}<p class="field__err" id="delay-err">{{ errors.delay }}</p>{% endif %}
+          </div>
+          <fieldset class="field">
+            <legend>How full was it? <span class="muted">Optional</span></legend>
+            <div class="choices">
+              {% for level, words in crowding.items() %}
+                <label class="choice"><input type="radio" name="crowding" value="{{ level }}"{% if form.crowding == level|string %} checked{% endif %}><span>{{ words }}</span></label>
+              {% endfor %}
+            </div>
+          </fieldset>
+          <div class="field{% if errors.comment %} field--bad{% endif %}">
+            <label for="comment">Comment <span class="muted">Optional</span></label>
+            <textarea id="comment" name="comment" rows="2" maxlength="280"{% if errors.comment %} aria-describedby="comment-err" aria-invalid="true"{% endif %}>{{ form.comment }}</textarea>
+            {% if errors.comment %}<p class="field__err" id="comment-err">{{ errors.comment }}</p>{% endif %}
+          </div>
+          <button class="btn" type="submit">Send report</button>
+          {% if mode != 'db' %}<p class="muted">The app is showing saved data, so a report sent now isn't stored.</p>{% endif %}
+        </form>
+
+        <div>
+          <h3>Stops on this trip</h3>
+          {% if timetable %}{{ issue(timetable) }}{% endif %}
+          {% if stops %}
+            <ol class="timetable">
+              {% for s in stops %}
+                <li><span class="timetable__time">{{ s.departs|hhmm }}</span><span>{{ s.name }}</span></li>
+              {% endfor %}
+            </ol>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+  {% endif %}
+{% endif %}
+
+{% if history %}
+<section class="block" aria-labelledby="history-h">
+  <h2 id="history-h">Delays reported on route {{ (picked.short_name or picked.route_id) if picked else route_id }}</h2>
+  {{ issue(history) }}
+  {% if history.ok and history.rows %}
+    <div class="scroll">
+      <table class="table">
+        <caption class="sr">Reported delays on this route by month, newest first</caption>
+        <thead><tr><th scope="col">Month</th><th scope="col">Agency</th><th scope="col" class="num">Reports</th><th scope="col" class="barhead">Average delay</th><th scope="col" class="num">Worst</th></tr></thead>
+        <tbody>
+          {% for h in history %}
+            <tr>
+              <th scope="row">{{ h.month|month_label }}</th>
+              <td>{{ h.agency }}</td>
+              <td class="num">{{ h.reports|num }}</td>
+              <td class="barcell" data-tip="{{ h.month|month_label }}: {{ h.avg_delay|num }} min on average over {{ plural(h.reports, 'report') }}">
+                <span class="bar" style="--v: {{ h.bar / 100 }}"></span><span class="bar__val">{{ h.avg_delay|num }} min</span>
+              </td>
+              <td class="num">{{ h.max_delay|num }} min</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% elif history.ok %}
+    <p class="muted">Nobody has reported a delay on this route yet.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="block" aria-labelledby="mine-h">
+  <h2 id="mine-h">Your reports</h2>
+  {{ issue(mine) }}
+  {% if mine.ok and mine.rows %}
+    <div class="scroll">
+      <table class="table">
+        <caption class="sr">Your delay reports, newest first</caption>
+        <thead><tr><th scope="col">Sent</th><th scope="col">Route</th><th scope="col">Trip</th><th scope="col" class="num">Delay</th><th scope="col">How full</th><th scope="col">Comment</th></tr></thead>
+        <tbody>
+          {% for r in mine.rows[:8] %}
+            <tr{% if r.trip_id == trip_id %} class="is-next"{% endif %}>
+              <th scope="row" class="nowrap">{{ r.reported_at|moment }}</th>
+              <td>{{ route(r.route) }}</td>
+              <td><a href="{{ url_for('rider_delays', trip=r.trip_id) }}"><code>{{ r.trip_id }}</code></a></td>
+              <td class="num">{% if r.delay_minutes is not none %}{{ r.delay_minutes }} min{% endif %}</td>
+              <td>{{ crowding.get(r.crowding_level, '') }}</td>
+              <td class="wrapcell">{{ r.comment or '' }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if mine.rows|length > 8 %}<p class="muted">Showing the latest 8 of {{ mine.rows|length|num }}.</p>{% endif %}
+  {% elif mine.ok %}
+    <p class="muted">You haven't sent a report yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

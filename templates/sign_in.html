@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, disc, issue %}
+{% block title %}Sign in · Headway{% endblock %}
+
+{% block main %}
+<div class="wrap wrap--narrow">
+  <header class="head">
+    <h1>Sign in</h1>
+    {% if want == 'planner' %}
+      <p class="lead">The planner menu needs a planner account.</p>
+    {% elif want == 'rider' %}
+      <p class="lead">The rider menu needs a rider account.</p>
+    {% else %}
+      <p class="lead">Riders get the rider menu and planners get the planner menu. An admin gets both.</p>
+    {% endif %}
+  </header>
+
+  {{ issue(accounts) }}
+
+  {% if accounts.ok and accounts.rows and not require_password %}
+    <section class="block" aria-labelledby="pick-h">
+      <h2 id="pick-h">Pick an account</h2>
+      <p class="muted">These are generated test accounts from the seed data, so there is no password to type.</p>
+      {% for role, label, tone in [('user', 'Riders', 'teal'), ('planner', 'Planners', 'sky'), ('admin', 'Admins', 'navy')] %}
+        {% set people = accounts.rows|selectattr('role', 'equalto', role)|list %}
+        {% if people %}
+          <h3 class="label">{{ label }}</h3>
+          <ul class="people">
+            {% for p in people %}
+              <li>
+                <form method="post" action="{{ url_for('sign_in') }}">
+                  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+                  <input type="hidden" name="email" value="{{ p.email }}">
+                  {% if target %}<input type="hidden" name="next" value="{{ target }}">{% endif %}
+                  <button class="person{% if (want == 'rider' and role == 'user') or (want == 'planner' and role == 'planner') %} person--wanted{% endif %}" type="submit">
+                    {{ disc('user', tone) }}
+                    <span class="person__text">
+                      <span class="person__name">{{ p.display_name or p.email }}</span>
+                      <span class="person__note">
+                        {% if role == 'user' %}{{ plural(p.saved_stops, 'saved stop') }}, {{ plural(p.commutes, 'commute') }}
+                        {% elif role == 'planner' %}Planner menu
+                        {% else %}Both menus{% endif %}
+                      </span>
+                    </span>
+                  </button>
+                </form>
+              </li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      {% endfor %}
+    </section>
+  {% endif %}
+
+  {% if mode == 'db' %}
+    <section class="block" aria-labelledby="email-h">
+      <h2 id="email-h">{% if require_password %}Sign in with your email{% else %}Or type an account's email{% endif %}</h2>
+      <form class="form" method="post" action="{{ url_for('sign_in') }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        {% if target %}<input type="hidden" name="next" value="{{ target }}">{% endif %}
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="username" required>
+        </div>
+        {% if require_password %}
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required>
+          </div>
+        {% endif %}
+        <button class="btn" type="submit">Sign in</button>
+      </form>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

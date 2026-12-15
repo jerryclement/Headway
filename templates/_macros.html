@@ -1,0 +1,64 @@
+{# Small pieces the pages share. #}
+
+{% macro icon(name, class='') -%}
+<svg class="icon {{ class }}" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='img/icons.svg') }}#{{ name }}"></use></svg>
+{%- endmacro %}
+
+{# A colored disc with a white icon, the deck's way of marking a card. #}
+{% macro disc(name, tone='navy') -%}
+<span class="disc disc--{{ tone }}">{{ icon(name) }}</span>
+{%- endmacro %}
+
+{# A route's short name as a badge. Pass the GTFS route_type when the query returns it, to get the right icon. #}
+{% macro route(name, type=None, title=None) -%}
+<span class="route"{% if title %} title="{{ title }}"{% endif %}>{{ icon(type|mode if type is not none else 'route') }}<span><span class="sr">Route </span>{{ name }}</span>{% if type is not none %}<span class="sr">, {{ type|mode_word }}</span>{% endif %}</span>
+{%- endmacro %}
+
+{# Shown in place of results when a query failed or wasn't saved. #}
+{% macro issue(result) -%}
+  {% if result and result.error %}
+    <div class="callout callout--bad" role="alert">
+      {{ disc('severe', 'coral') }}
+      <div>
+        {% if result.headline %}
+        <p><strong>{{ result.headline }}</strong> {{ result.error }}</p>
+        {% else %}
+        <p><strong>The query didn't run.</strong> PostgreSQL said: {{ result.error }}</p>
+        {% if not result.name.startswith('count:') %}<p class="muted">The statement is <code>{{ result.name }}</code>.</p>{% endif %}
+        {% endif %}
+      </div>
+    </div>
+  {% elif result and result.missing %}
+    <div class="callout" role="note">
+      {{ disc('archive', 'slate') }}
+      <div>
+        <p><strong>This view isn't in the saved data.</strong> Saved data holds only what each screen showed, with its starting values, when it was recorded.</p>
+        <p class="muted">Connect the database to run <code>{{ result.name }}</code> with other values.</p>
+      </div>
+    </div>
+  {% endif %}
+{%- endmacro %}
+
+{% macro empty(text, hint=None, name='info') -%}
+<div class="callout" role="note">
+  {{ disc(name, 'slate') }}
+  <div>
+    <p><strong>{{ text }}</strong></p>
+    {% if hint %}<p class="muted">{{ hint }}</p>{% endif %}
+  </div>
+</div>
+{%- endmacro %}
+
+{# One line of the system map: a menu's screens as stations. #}
+{% macro line(group, screens, here=None, big=False) -%}
+<ol class="stations{% if big %} stations--big{% endif %}">
+  {% for s in screens %}
+    <li{% if here and here.id == s.id %} class="is-here"{% endif %}>
+      <a href="{{ url_for(s.endpoint) }}"{% if here and here.id == s.id %} aria-current="page"{% endif %}>
+        <span class="stations__dot"></span>
+        <span class="stations__label"><span class="stations__id">{{ s.id }}</span> <span class="stations__name">{{ s.title if big else s.short }}</span></span>
+      </a>
+    </li>
+  {% endfor %}
+</ol>
+{%- endmacro %}

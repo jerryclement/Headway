@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · Headway{% endblock %}
+
+{% block main %}
+<div class="wrap wrap--narrow">
+  <header class="head">
+    <h1>{{ title }}</h1>
+    <p class="lead">{{ text }}</p>
+  </header>
+  <p class="actions"><a class="btn" href="{{ url_for('home') }}">Go to the start page</a></p>
+</div>
+{% endblock %}

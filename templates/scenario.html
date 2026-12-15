@@ -1,0 +1,80 @@
+{# Layout shared by the eleven scenario screens: the menu's line with this
+   screen marked, a title, the screen itself, and the SQL behind it. #}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, disc, line with context %}
+{% block title %}{{ scenario.title }} · Headway{% endblock %}
+{% block body_class %}on-{{ scenario.group }}{% endblock %}
+
+{% macro ran(result) -%}
+  {{ plural(result.rows|length, 'row') }}{% if result.ms is not none %}
+    {%- if mode == 'db' %} in {{ '%.0f'|format(result.ms) }} ms from the database
+    {%- elif mode == 'snapshot' %}, saved from the database ({{ '%.0f'|format(result.ms) }} ms when recorded)
+    {%- else %}, saved from the seed data{% endif %}
+  {% endif %}
+{%- endmacro %}
+
+{% block main %}
+<div class="wrap">
+  <nav class="strip" aria-label="{{ scenario.group|capitalize }} screens">
+    <a class="strip__menu" href="{{ url_for(scenario.group ~ '_menu') }}">{{ scenario.group|capitalize }} menu</a>
+    {{ line(scenario.group, groups[scenario.group], here=scenario) }}
+  </nav>
+
+  <header class="head">
+    <h1>{{ scenario.title }}</h1>
+    <p class="lead">{% block lead %}{{ scenario.summary }}{% endblock %}</p>
+  </header>
+
+  {% block screen %}{% endblock %}
+
+  {% set panel = sql_panel() %}
+  {% if panel %}
+  <details class="sql" data-remember="sql-panel">
+    <summary>
+      {{ disc('database', 'navy') }}
+      <span class="sql__title">SQL behind this screen</span>
+      <span class="sql__meta">
+        {% set done = panel.main|selectattr('result')|list %}
+        {% if done and done[-1].result.ok %}{{ ran(done[-1].result) }}{% endif %}
+      </span>
+      {{ icon('chevron', 'sql__chev') }}
+    </summary>
+    {% for item in panel.main %}
+      <div class="sql__file">
+        {% if item.query %}
+          <p class="sql__name"><code>{{ item.query.name }}</code> <span class="muted">in {{ item.query.file }}</span></p>
+          <p>{{ item.query.purpose }}</p>
+          <dl class="sql__facts">
+            {% if item.result and item.result.params %}
+              <div><dt>Values</dt><dd>{% for key, value in item.result.params.items() %}<code>:{{ key }}</code> = {{ 'NULL' if value is none else value }}{% if not loop.last %}, {% endif %}{% endfor %}</dd></div>
+            {% endif %}
+            {% if item.result and item.result.ok %}
+              <div><dt>Result</dt><dd>{{ ran(item.result) }}</dd></div>
+            {% elif not item.result %}
+              <div><dt>Result</dt><dd>{% if item.query.kind == 'write' %}Runs when the form on this screen is sent.{% else %}Not run on this view.{% endif %}</dd></div>
+            {% endif %}
+            {% if item.query.name in stale %}
+              <div><dt>Note</dt><dd>This statement was edited after these results were saved, so the rows on this screen came from the earlier text.</dd></div>
+            {% endif %}
+          </dl>
+          <pre class="sql__code" tabindex="0"><code>{{ item.query.text|sql }}</code></pre>
+        {% else %}
+          <p class="sql__name"><code>{{ item.name }}</code></p>
+          <p>This statement isn't in queries.sql. The screen looks for it by that name.</p>
+        {% endif %}
+      </div>
+    {% endfor %}
+    {% if panel.also %}
+      <div class="sql__file">
+        <p class="sql__name">Lookups this screen also ran</p>
+        <ul class="sql__also">
+          {% for item in panel.also %}
+            <li><code>{{ item.query.name }}</code> <span class="muted">in {{ item.query.file }}{% if item.result.ok %}, {{ plural(item.result.rows|length, 'row') }}{% endif %}. {{ item.query.purpose }}</span></li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+  </details>
+  {% endif %}
+</div>
+{% endblock %}
